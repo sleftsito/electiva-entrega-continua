@@ -30,7 +30,8 @@ jobs:
           trap 'docker rm -f hello-test' EXIT
           for attempt in $(seq 1 30); do
             if response=$(curl --fail --silent --show-error --connect-timeout 2 --max-time 5 http://127.0.0.1:3000/) && grep -Fq '¡Hola, mundo!' <<< "$response"; then
-              echo "HTTP smoke test passed."
+              curl --fail --silent --show-error "http://127.0.0.1:3000/?utm_source=chatgpt.com" | grep -F '¡Hola, mundo!'
+              echo "HTTP smoke test passed (including query parameters)."
               exit 0
             fi
             sleep 1
