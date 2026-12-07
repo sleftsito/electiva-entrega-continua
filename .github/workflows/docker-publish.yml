@@ -21,7 +21,16 @@ jobs:
         run: |
           docker run -d --name hello-test -p 127.0.0.1:3000:3000 devops-hola-mundo:1.0.0
           trap 'docker rm -f hello-test' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/ | grep -F '¡Hola, mundo!'
+          for attempt in $(seq 1 30); do
+            if response=$(curl --fail --silent --show-error --connect-timeout 2 --max-time 5 http://127.0.0.1:3000/) && grep -Fq '¡Hola, mundo!' <<< "$response"; then
+              echo "HTTP smoke test passed."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Container did not respond with the expected page."
+          docker logs hello-test
+          exit 1
       - name: Sign in to Docker Hub
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -29,6 +38,7 @@ jobs:
         run: |
           test -n "$DOCKERHUB_USERNAME" && test -n "$DOCKERHUB_TOKEN" || { echo "Configure Docker Hub secrets first."; exit 1; }
           printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+      # Docker Hub creates the repository on first push if it does not exist.
       - name: Publish image
         run: |
           docker tag devops-hola-mundo:1.0.0 "$IMAGE_NAME:1.0.0"
