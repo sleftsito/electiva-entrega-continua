@@ -19,7 +19,7 @@ docker stop devops-hola-mundo
 
 ## Publicación en Docker Hub
 
-Crear el repositorio devops-hola-mundo en Docker Hub y configurar los secretos de GitHub Actions DOCKERHUB_USERNAME y DOCKERHUB_TOKEN (token de lectura y escritura).
+Configurar los secretos de GitHub Actions DOCKERHUB_USERNAME y DOCKERHUB_TOKEN (token con permisos de lectura y escritura). Docker Hub crea automáticamente el repositorio devops-hola-mundo en el primer push si no existe, con la visibilidad predeterminada de la cuenta. Para una entrega pública, comprobar que la visibilidad sea pública.
 
 El workflow construye y prueba la imagen y publica las etiquetas 1.0.0 y latest.
 
