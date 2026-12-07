@@ -1,4 +1,4 @@
-name: Build, test and publish Docker image
+name: CI/CD - Docker Hub and Render
 
 on:
   push:
@@ -8,15 +8,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: production-main
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: slefsito/devops-hola-mundo
+
 jobs:
   docker:
     runs-on: ubuntu-latest
-    env:
-      IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/devops-hola-mundo
+    outputs:
+      image_ref: ${{ steps.publish.outputs.image_ref }}
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t devops-hola-mundo:1.0.0 .
+        run: docker build --platform linux/amd64 -t devops-hola-mundo:1.0.0 .
       - name: Test container
         run: |
           docker run -d --name hello-test -p 127.0.0.1:3000:3000 devops-hola-mundo:1.0.0
@@ -28,23 +35,37 @@ jobs:
             fi
             sleep 1
           done
-          echo "Container did not respond with the expected page."
           docker logs hello-test
           exit 1
       - name: Sign in to Docker Hub
         env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          test -n "$DOCKERHUB_USERNAME" && test -n "$DOCKERHUB_TOKEN" || { echo "Configure Docker Hub secrets first."; exit 1; }
-          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
-      # Docker Hub creates the repository on first push if it does not exist.
+          test -n "$DOCKERHUB_TOKEN" || { echo "Configure DOCKERHUB_TOKEN first."; exit 1; }
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username slefsito --password-stdin
       - name: Publish image
+        id: publish
         run: |
-          docker tag devops-hola-mundo:1.0.0 "$IMAGE_NAME:1.0.0"
-          docker tag devops-hola-mundo:1.0.0 "$IMAGE_NAME:latest"
-          docker push "$IMAGE_NAME:1.0.0"
-          docker push "$IMAGE_NAME:latest"
+          for tag in "$GITHUB_SHA" 1.0.0 latest; do
+            docker tag devops-hola-mundo:1.0.0 "$IMAGE_NAME:$tag"
+            docker push "$IMAGE_NAME:$tag"
+          done
+          digest_ref=$(docker image inspect "$IMAGE_NAME:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -m1 "^$IMAGE_NAME@sha256:")
+          echo "image_ref=docker.io/$digest_ref" >> "$GITHUB_OUTPUT"
       - name: Sign out
         if: always()
         run: docker logout
+
+  deploy:
+    name: Deploy to production (Render)
+    needs: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create or deploy Render service
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+          IMAGE_REF: ${{ needs.docker.outputs.image_ref }}
+        run: bash scripts/deploy-render.sh
