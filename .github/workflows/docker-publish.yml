@@ -1,0 +1,40 @@
+name: Build, test and publish Docker image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/devops-hola-mundo
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t devops-hola-mundo:1.0.0 .
+      - name: Test container
+        run: |
+          docker run -d --name hello-test -p 127.0.0.1:3000:3000 devops-hola-mundo:1.0.0
+          trap 'docker rm -f hello-test' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/ | grep -F '¡Hola, mundo!'
+      - name: Sign in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          test -n "$DOCKERHUB_USERNAME" && test -n "$DOCKERHUB_TOKEN" || { echo "Configure Docker Hub secrets first."; exit 1; }
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+      - name: Publish image
+        run: |
+          docker tag devops-hola-mundo:1.0.0 "$IMAGE_NAME:1.0.0"
+          docker tag devops-hola-mundo:1.0.0 "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:1.0.0"
+          docker push "$IMAGE_NAME:latest"
+      - name: Sign out
+        if: always()
+        run: docker logout
