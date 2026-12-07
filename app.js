@@ -2,7 +2,13 @@ const http = require('node:http');
 const port = Number(process.env.PORT || 3000);
 
 const server = http.createServer((req, res) => {
-  if (req.url !== '/') {
+  // Compare the pathname, not the query string (e.g. tracking parameters).
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname === '/favicon.ico') {
+    res.writeHead(204);
+    return res.end();
+  }
+  if (pathname !== '/') {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('No encontrado');
   }
