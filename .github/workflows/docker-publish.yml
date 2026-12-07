@@ -66,6 +66,6 @@ jobs:
       - name: Create or deploy Render service
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID }}
+          RENDER_OWNER_ID: ${{ vars.RENDER_OWNER_ID || secrets.RENDER_OWNER_ID }}
           IMAGE_REF: ${{ needs.docker.outputs.image_ref }}
         run: bash scripts/deploy-render.sh
